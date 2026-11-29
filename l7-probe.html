@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>L7 — Cross-site WebSocket Probe</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 900px; margin: 24px auto; padding: 0 16px; }
+  input { width: 100%; padding: 8px; font-size: 14px; box-sizing: border-box; }
+  button { padding: 8px 16px; font-size: 14px; margin: 8px 8px 8px 0; cursor: pointer; }
+  pre { background: #111; color: #ddd; padding: 12px; white-space: pre-wrap; word-break: break-all; min-height: 200px; }
+  .note { background: #fff8e1; border: 1px solid #e6c200; padding: 10px; }
+</style>
+</head>
+<body>
+<h1>L7 — Cross-site WebSocket Probe</h1>
+<div class="note">
+  <b>Cara pakai:</b> login Gmail akun A (canton2997@gmail.com) di Chrome, buka DevTools (F12) &rarr; tab Network &rarr; filter <b>WS</b> &rarr; refresh Gmail/Drive/Chat/Meet &rarr; klik tiap baris WS &rarr; salin <b>Request URL</b> (wss://...) ke bawah ini &rarr; klik <b>Test handshake</b>.
+  <br>Probe ini <b>hanya membaca</b> — tidak mengirim frame apa pun ke server.
+  <br>Kalau ada pesan masuk, jangan kirim isi lengkapnya ke siapa pun — cukup laporkan "ada pesan" + beberapa kata pertamanya.
+</div>
+<p>
+  <label for="url"><b>URL WebSocket (wss://...):</b></label><br>
+  <input id="url" type="text" placeholder="wss://mail.google.com/..." spellcheck="false">
+</p>
+<button id="go">Test handshake</button>
+<button id="clear">Bersihkan log</button>
+<pre id="log">Log akan muncul di sini.
+Origin halaman ini: <span id="origin"></span>
+</pre>
+<script>
+  document.getElementById('origin').textContent = location.origin;
+  const logEl = document.getElementById('log');
+  const stamp = () => new Date().toLocaleTimeString('id-ID');
+  function log(msg) { logEl.textContent += '[' + stamp() + '] ' + msg + '\n'; }
+  document.getElementById('clear').onclick = () => { logEl.textContent = ''; };
+  document.getElementById('go').onclick = () => {
+    const url = document.getElementById('url').value.trim();
+    if (!url) { log('Isi dulu URL-nya.'); return; }
+    log('Mencoba: ' + url);
+    log('Origin halaman ini: ' + location.origin);
+    let ws;
+    try { ws = new WebSocket(url); }
+    catch (e) { log('ERROR saat membuat WebSocket: ' + e.message); return; }
+    const t0 = Date.now();
+    const timeout = setTimeout(() => {
+      log('TIMEOUT 15 detik — tidak ada open/error. readyState=' + ws.readyState);
+      try { ws.close(); } catch (e) {}
+    }, 15000);
+    ws.onopen = () => {
+      log('OPEN — handshake berhasil (readyState=1) setelah ' + (Date.now() - t0) + ' ms. Menunggu pesan masuk...');
+    };
+    ws.onmessage = (ev) => {
+      const data = typeof ev.data === 'string' ? ev.data : '[data biner, ' + ev.data.size + ' byte]';
+      log('MESSAGE diterima (' + data.length + ' karakter): ' + String(data).slice(0, 500));
+    };
+    ws.onerror = () => {
+      log('ERROR — handshake gagal / koneksi ditolak. readyState=' + ws.readyState);
+    };
+    ws.onclose = (ev) => {
+      clearTimeout(timeout);
+      log('CLOSE — code=' + ev.code + ' reason=' + (ev.reason || '(kosong)') + ' wasClean=' + ev.wasClean);
+    };
+  };
+</script>
+</body>
+</html>
